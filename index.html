@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop Stepper</title>
+<meta name="claude:search" content="A C code stepper for learning loops. Pick a while, do-while, for or nested for example, or paste your own C program, then step through it one line at a time while the current line, the condition check, every variable and the printed output update. Works like a simple debugger or code visualiser on a dark plum background.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning tool, calm and exact
+   IDEA a debugger stepping through code, the way you trace it with a finger
+   PICTURE the code itself, current line lit, the exact part running marked
+   COLOUR plum-black ground, white ink, rose for "running now", mint true, dusk quiet
+   TYPE Inter Tight display + Inter text + JetBrains Mono code
+   LAYOUT code left, explanation/vars/output right; phone stacks code, step, controls */
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24162b;--panel2:#2d1d35;--line:#3d2a47;--ink:#f6eef8;--soft:#b9a8c4;--dusk:#8f7aa8;--rose:#ff8fa3;--mint:#7fe0b0;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{padding:28px max(4vw,16px) 8px;max-width:1320px;margin:0 auto}
+h1{font:600 clamp(32px,4.4vw,46px)/1.05 "Inter Tight",sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.lede{color:var(--soft);margin:0 0 18px;max-width:64ch}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:500}
+.tab:hover{border-color:var(--dusk)}
+.tab[aria-pressed=true]{background:var(--rose);border-color:var(--rose);color:#2a0d16}
+</style>
+<header class="top">
+  <h1>Loop stepper</h1>
+  <p class="lede">Pick a loop or paste your own C code, then step through it one line at a time. The rose mark shows exactly what the computer is doing right now.</p>
+  <div class="tabs" id="tabs" role="group" aria-label="Examples">
+    <button class="tab" data-k="while">while</button>
+    <button class="tab" data-k="dowhile">do-while</button>
+    <button class="tab" data-k="for">for</button>
+    <button class="tab" data-k="nested">nested for</button>
+    <button class="tab" data-k="custom">Your code</button>
+  </div>
+</header>
+
+<style>
+.work{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;padding:16px max(4vw,16px) 24px;max-width:1320px;margin:0 auto;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.codehead{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.fname{font-family:var(--mono);font-size:14px;color:var(--soft);margin-right:auto}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 14px;min-height:40px;cursor:pointer;font-weight:500;font-size:15px}
+.btn:hover{border-color:var(--dusk)}
+.btn.main{background:var(--rose);border-color:var(--rose);color:#2a0d16}
+.note{padding:12px 16px;color:var(--soft);font-size:15px;border-bottom:1px solid var(--line)}
+.note b{color:var(--ink);font-weight:600}
+.code{font-family:var(--mono);font-size:15px;line-height:1.75;padding:12px 0;overflow-x:auto;min-height:420px}
+.ln{display:flex;padding-right:16px;white-space:pre;border-left:3px solid transparent}
+.ln i{font-style:normal;width:3.2em;flex:none;text-align:right;padding-right:1em;color:#6e5a7a;user-select:none}
+.ln.on{background:rgba(255,143,163,.11);border-left-color:var(--rose)}
+.ln.on i{color:var(--rose)}
+mark{background:var(--rose);color:#2a0d16;border-radius:4px;padding:1px 2px;margin:0 -2px}
+.kw{color:#d9a6ff}.nu{color:#9fd9ff}.st{color:#ffd59e}.cm{color:#7c6a87;font-style:italic}.pp{color:#c08bd0}
+textarea{display:none;width:100%;min-height:420px;background:transparent;border:0;resize:vertical;font-family:var(--mono);font-size:15px;line-height:1.75;padding:12px 16px;tab-size:4;white-space:pre}
+.editing .code{display:none}.editing textarea{display:block}
+.inrow{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
+.inrow label{font-size:14px;color:var(--soft)}
+.inrow input{flex:1;min-width:10em;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-family:var(--mono);font-size:16px}
+</style>
+<main class="work">
+  <section class="card" id="codecard">
+    <div class="codehead">
+      <span class="fname">main.c</span>
+      <button class="btn" id="edit">Edit code</button>
+      <button class="btn main" id="run">Run</button>
+    </div>
+    <div class="note" id="note"></div>
+    <div class="code" id="code" aria-live="off"></div>
+    <textarea id="src" spellcheck="false" aria-label="C code"></textarea>
+    <div class="inrow">
+      <label for="inp">Program input for scanf</label>
+      <input id="inp" placeholder="e.g. 5 10" autocomplete="off">
+    </div>
+  </section>
+
+<style>
+.side{display:grid;gap:16px}
+.step{padding:18px 18px 16px}
+.stepno{font-size:14px;color:var(--soft);display:flex;justify-content:space-between;gap:10px;margin-bottom:8px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--panel2);color:var(--soft)}
+.tag.t{background:rgba(127,224,176,.16);color:var(--mint)}
+.tag.f{background:rgba(255,143,163,.16);color:var(--rose)}
+.tag.err{background:var(--rose);color:#2a0d16}
+.msg{font-size:19px;line-height:1.45;font-weight:500;min-height:3em}
+.msg code{font-family:var(--mono);font-size:16px;background:var(--panel2);padding:1px 6px;border-radius:5px;white-space:pre-wrap}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px}
+.ctrl .btn{min-height:44px;min-width:44px}
+.ctrl select{background:var(--panel2);border:1px solid var(--line);border-radius:9px;min-height:44px;padding:0 10px;margin-left:auto}
+.ctrl input[type=range]{flex:1;min-width:120px;accent-color:var(--rose)}
+h2{font:600 16px/1.3 Inter,sans-serif;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);color:var(--soft)}
+.vars{width:100%;border-collapse:collapse;font-size:15px}
+.vars td{padding:8px 16px;border-bottom:1px solid var(--line)}
+.vars tr:last-child td{border-bottom:0}
+.vars .nm{font-family:var(--mono);font-weight:600}
+.vars .ty{color:var(--dusk);font-size:14px}
+.vars .vl{font-family:var(--mono);text-align:right;white-space:nowrap}
+.vars tr.ch .vl{color:var(--rose);font-weight:600}
+.vars tr.ch .vl::before{content:"changed  ";font:500 12px Inter,sans-serif;color:var(--rose)}
+.empty{padding:12px 16px;color:var(--soft);font-size:15px}
+.out{margin:0;padding:14px 16px;font-family:var(--mono);font-size:15px;line-height:1.6;white-space:pre;overflow-x:auto;min-height:110px;background:#120a16;border-radius:0 0 14px 14px}
+.out .new{background:rgba(255,143,163,.25);color:#fff}
+.out .cur{display:inline-block;width:.55em;height:1.1em;vertical-align:-2px;background:var(--rose);animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}.code,textarea{min-height:0}}
+@media(max-width:600px){.ctrlwrap{position:sticky;bottom:0;z-index:5;box-shadow:0 -8px 24px rgba(0,0,0,.45)}.msg{font-size:17px}}
+</style>
+  <div class="side">
+    <section class="card step" aria-live="polite">
+      <div class="stepno"><span id="stepno">Step 0 of 0</span><span class="tag" id="tag">ready</span></div>
+      <div class="msg" id="msg"></div>
+    </section>
+    <section class="card ctrlwrap">
+      <div class="ctrl">
+        <button class="btn" id="first" aria-label="Back to start">|&lt;</button>
+        <button class="btn" id="prev">Back</button>
+        <button class="btn main" id="next">Next step</button>
+        <button class="btn" id="play">Play</button>
+        <select id="speed" aria-label="Play speed"><option value="1300">Slow</option><option value="700" selected>Normal</option><option value="280">Fast</option></select>
+      </div>
+      <div class="ctrl" style="padding-top:0"><input type="range" id="scrub" min="0" max="0" value="0" aria-label="Jump to step"></div>
+    </section>
+    <section class="card"><h2>Variables</h2><div id="vars"></div></section>
+    <section class="card"><h2>Output</h2><pre class="out" id="out"></pre></section>
+  </div>
+</main>
+
+<style>
+.lower{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;padding:0 max(4vw,16px) 48px;max-width:1320px;margin:0 auto;align-items:start}
+.log{max-height:360px;overflow:auto;margin:0;padding:6px 0;list-style:none;counter-reset:s}
+.log li{display:grid;grid-template-columns:3.2em 3em minmax(0,1fr);gap:8px;padding:6px 16px;font-size:14px;color:var(--soft);cursor:pointer}
+.log li:hover{background:var(--panel2)}
+.log li.on{background:rgba(255,143,163,.12);color:var(--ink)}
+.log .n,.log .l{font-family:var(--mono);color:var(--dusk)}
+.loops{padding:6px 0}
+.lp{display:flex;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line);font-size:15px}
+.lp:last-child{border-bottom:0}
+.lp b{font-weight:600}.lp span{color:var(--soft);white-space:nowrap}
+.cmp{width:100%;border-collapse:collapse;font-size:15px}
+.cmp th,.cmp td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp th{font-weight:600;color:var(--soft);font-size:14px}
+.cmp td:first-child{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.foot{color:var(--dusk);font-size:14px;padding:12px 16px}
+@media(max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.cmp th,.cmp td{padding:8px 8px}.log li{grid-template-columns:2.6em 2.6em minmax(0,1fr);padding:6px 10px}}
+</style>
+<section class="lower">
+  <div class="card"><h2>Every step so far</h2><ol class="log" id="log"></ol></div>
+  <div class="side">
+    <div class="card"><h2>Loop counts at this step</h2><div class="loops" id="loops"></div></div>
+    <div class="card">
+      <h2>The three loops side by side</h2>
+      <div style="overflow-x:auto"><table class="cmp">
+        <thead><tr><th>Loop</th><th>Checks</th><th>Fewest runs</th><th>Best for</th></tr></thead>
+        <tbody>
+          <tr><td>while</td><td>Before the body</td><td>0</td><td>Unknown number of repeats, like reading until 0</td></tr>
+          <tr><td>do-while</td><td>After the body</td><td>1</td><td>Menus and input checks that must run once</td></tr>
+          <tr><td>for</td><td>Before the body</td><td>0</td><td>A known count, like 1 to n</td></tr>
+        </tbody>
+      </table></div>
+      <p class="foot">Supported: int, char, float, double and bool variables, if/else, while, do-while, for, break, continue, printf and scanf. Not yet: arrays, switch and functions other than main.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+/* ---------- presets ---------- */
+const P={
+while:{note:"<b>while checks first.</b> Change <code>n = 3</code> to <code>n = 0</code> and press Run: the check fails straight away and the body runs 0 times.",code:`#include <stdio.h>
+
+int main(void)
+{
+    int n = 3;
+    int i = 1;
+    int sum = 0;
+
+    while (i <= n)
+    {
+        printf("%d ", i);
+        sum += i;
+        i++;
+    }
+
+    printf("\\nSum = %d\\n", sum);
+    return 0;
+}`},
+dowhile:{note:"<b>do-while runs the body first, then checks.</b> Change <code>n = 3</code> to <code>n = 0</code> and press Run: it still prints 1, because the body always runs at least once.",code:`#include <stdio.h>
+
+int main(void)
+{
+    int n = 3;
+    int i = 1;
+    int sum = 0;
+
+    do
+    {
+        printf("%d ", i);
+        sum += i;
+        i++;
+    } while (i <= n);
+
+    printf("\\nSum = %d\\n", sum);
+    return 0;
+}`},
+for:{note:"<b>for does the same job as while</b>, but the start, the check and the update all sit on one line. Watch the mark jump between the three parts of the for line.",code:`#include <stdio.h>
+
+int main(void)
+{
+    int n = 3;
+    int sum = 0;
+
+    for (int i = 1; i <= n; i++)
+    {
+        printf("%d ", i);
+        sum += i;
+    }
+
+    printf("\\nSum = %d\\n", sum);
+    return 0;
+}`},
+nested:{note:"<b>The inner loop runs all the way through for every run of the outer loop.</b> Watch j go back to 1 each time i goes up. The printf runs 3 x 3 = 9 times.",code:`#include <stdio.h>
+
+int main(void)
+{
+    int i, j;
+
+    for (i = 1; i <= 3; i++)
+    {
+        for (j = 1; j <= 3; j++)
+        {
+            printf("%d ", i * j);
+        }
+        printf("\\n");
+    }
+
+    return 0;
+}`},
+custom:{note:"<b>Your code.</b> Press Edit code, paste a program, then press Run. If it uses scanf, type the values it should read in the input box first.",code:`#include <stdio.h>
+
+int main(void)
+{
+    for (char row = 'A'; row <= 'C'; row++)
+    {
+        for (int seat = 1; seat <= 3; seat++)
+        {
+            printf("%c%d  ", row, seat);
+        }
+        printf("\\n");
+    }
+    return 0;
+}`}};
+
+/* ---------- lexer ---------- */
+const TYPES=new Set(["int","char","float","double","long","short","unsigned","signed","bool","_Bool","const"]);
+const OPS=["<<=",">>=","++","--","+=","-=","*=","/=","%=","==","!=","<=",">=","&&","||","<<",">>"];
+const ESC={n:"\n",t:"\t","\\":"\\","'":"'",'"':'"',"0":"\0",r:"\r",a:"\x07"};
+const unesc=s=>s.replace(/\\(.)/g,(m,c)=>ESC[c]??c);
+class CErr{constructor(msg,s){this.msg=msg;this.s=s}}
+function lex(src){
+  const T=[],n=src.length;let i=0;
+  const RN=/(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?[fFlLuU]*/y,RI=/[A-Za-z_]\w*/y,RC=/'(\\.|[^'\\])'/y,RS=/"((?:\\.|[^"\\\n])*)"/y;
+  while(i<n){
+    const c=src[i];
+    if(/\s/.test(c)){i++;continue}
+    if(src.startsWith("//",i)){while(i<n&&src[i]!=="\n")i++;continue}
+    if(src.startsWith("/*",i)){const j=src.indexOf("*/",i+2);i=j<0?n:j+2;continue}
+    if(c==="#"){while(i<n&&src[i]!=="\n")i++;continue}
+    let m;
+    if(/[0-9]/.test(c)||(c==="."&&/[0-9]/.test(src[i+1]))){RN.lastIndex=i;m=RN.exec(src);T.push({t:"num",v:parseFloat(m[1]+(m[2]||"")),f:/[.eE]/.test(m[1]+(m[2]||"")),s:i,e:i+m[0].length});i+=m[0].length;continue}
+    RI.lastIndex=i;if(m=RI.exec(src)){T.push({t:"id",v:m[0],s:i,e:i+m[0].length});i+=m[0].length;continue}
+    if(c==="'"){RC.lastIndex=i;m=RC.exec(src);if(!m)throw new CErr("This character literal is not closed properly.",i);T.push({t:"chr",v:unesc(m[1]).charCodeAt(0),s:i,e:i+m[0].length});i+=m[0].length;continue}
+    if(c==='"'){RS.lastIndex=i;m=RS.exec(src);if(!m)throw new CErr("This string is missing its closing quote.",i);T.push({t:"str",v:unesc(m[1]),s:i,e:i+m[0].length});i+=m[0].length;continue}
+    const op=OPS.find(o=>src.startsWith(o,i))||("+-*/%<>=!&|?:;,(){}[]~^".includes(c)?c:null);
+    if(!op)throw new CErr(`The character ${c} is not valid C here.`,i);
+    T.push({t:"op",v:op,s:i,e:i+op.length});i+=op.length;
+  }
+  return T;
+}
+
+/* ---------- parser ---------- */
+class Parser{
+  constructor(T,len){this.T=T;this.p=0;this.pe=0;this.len=len}
+  pk(o=0){return this.T[this.p+o]}
+  is(v,o=0){const t=this.pk(o);return !!t&&(t.t==="op"||t.t==="id")&&t.v===v}
+  nx(){const t=this.T[this.p++];if(!t)throw new CErr("The code ends too early. Is a } or ; missing?",this.len);this.pe=t.e;return t}
+  ex(v){if(!this.is(v)){const t=this.pk();if(v===";")throw new CErr("A semicolon ; is missing at the end of this line.",Math.max(0,this.pe-1));throw new CErr(`Expected ${v} here${t?` but found ${t.t==="str"?"a string":t.v}`:""}.`,t?t.s:this.len)}return this.nx()}
+  fin(o,s){o.s=s;o.e=this.pe;return o}
+  isType(o=0){const t=this.pk(o);return !!t&&t.t==="id"&&TYPES.has(t.v)}
+  program(){
+    for(let k=0;k<this.T.length-1;k++){const t=this.T[k];
+      if(t.t==="id"&&t.v==="main"&&this.T[k+1].v==="("){let d=0,j=k+1;
+        for(;j<this.T.length;j++){if(this.T[j].v==="(")d++;else if(this.T[j].v===")"&&!--d)break}
+        this.p=j+1;return this.block().body}}
+    const b=[];while(this.p<this.T.length)b.push(this.stmt());return b;
+  }
+  block(){const s=this.ex("{").s,body=[];while(!this.is("}")){if(!this.pk())throw new CErr("A { is never closed with }.",this.len);body.push(this.stmt())}this.nx();return this.fin({k:"block",body},s)}
+  stmt(){
+    const t=this.pk();if(!t)throw new CErr("The code ends too early.",this.len);
+    if(this.is("{"))return this.block();
+    if(this.isType()){const d=this.decl();this.ex(";");d.e=this.pe;return d}
+    if(t.t==="id"){const s=t.s;
+      switch(t.v){
+      case "if":{this.nx();this.ex("(");const c=this.expr();this.ex(")");const th=this.stmt();let el=null;if(this.is("else")){this.nx();el=this.stmt()}return this.fin({k:"if",c,th,el},s)}
+      case "while":{this.nx();this.ex("(");const c=this.expr();this.ex(")");return this.fin({k:"while",c,body:this.stmt(),hs:s,he:s+5},s)}
+      case "do":{this.nx();const body=this.stmt();this.ex("while");this.ex("(");const c=this.expr();this.ex(")");this.ex(";");return this.fin({k:"do",body,c,hs:s,he:s+2},s)}
+      case "for":{this.nx();this.ex("(");let init=null,c=null,up=null;
+        if(!this.is(";"))init=this.isType()?this.decl():this.list();this.ex(";");
+        if(!this.is(";"))c=this.expr();this.ex(";");
+        if(!this.is(")"))up=this.list();this.ex(")");
+        return this.fin({k:"for",init,c,up,body:this.stmt(),hs:s,he:s+3},s)}
+      case "break":case "continue":{this.nx();this.ex(";");return this.fin({k:t.v},s)}
+      case "return":{this.nx();const x=this.is(";")?null:this.expr();this.ex(";");return this.fin({k:"return",x},s)}
+      case "switch":throw new CErr("switch is not supported in the stepper yet.",s);
+      case "else":throw new CErr("This else has no matching if. Check your braces.",s);
+      }}
+    if(this.is(";")){this.nx();return this.fin({k:"empty"},t.s)}
+    const x=this.list();this.ex(";");return this.fin({k:"expr",x},t.s);
+  }
+  decl(){
+    const s=this.pk().s,ws=[];while(this.isType())ws.push(this.nx().v);
+    const base=ws.includes("double")||ws.includes("float")?"double":ws.includes("char")?"char":ws.includes("bool")||ws.includes("_Bool")?"bool":"int";
+    const label=ws.filter(w=>w!=="const").join(" ")||"int",items=[];
+    do{if(items.length)this.nx();const nt=this.pk();if(!nt||nt.t!=="id")throw new CErr("Expected a variable name after the type.",nt?nt.s:this.len);
+      if(this.is("*",0))throw new CErr("Pointers are not supported in the stepper yet.",nt.s);
+      this.nx();if(this.is("["))throw new CErr("Arrays are not supported in the stepper yet.",nt.s);
+      let init=null;if(this.is("=")){this.nx();init=this.assign()}items.push({name:nt.v,init})}while(this.is(","));
+    return this.fin({k:"decl",base,label,items},s);
+  }
+  list(){const s=this.pk().s,a=[this.assign()];while(this.is(",")){this.nx();a.push(this.assign())}return a.length>1?this.fin({k:"comma",a},s):a[0]}
+  expr(){return this.list()}
+  assign(){const l=this.tern();
+    if(["=","+=","-=","*=","/=","%="].some(o=>this.is(o))){const op=this.nx().v;if(l.k!=="var")throw new CErr("You can only assign to a variable.",l.s);const r=this.assign();return this.fin({k:"asg",op,name:l.name,r},l.s)}
+    return l}
+  tern(){const c=this.bin(0);if(this.is("?")){this.nx();const a=this.assign();this.ex(":");const b=this.tern();return this.fin({k:"tern",c,a,b},c.s)}return c}
+  bin(lv){const L=[["||"],["&&"],["==","!="],["<","<=",">",">="],["+","-"],["*","/","%"]];
+    if(lv===L.length)return this.unary();let l=this.bin(lv+1);
+    while(L[lv].some(o=>this.is(o))){const op=this.nx().v;const r=this.bin(lv+1);l=this.fin({k:"bin",op,l,r},l.s)}return l}
+  unary(){const t=this.pk();if(!t)throw new CErr("An expression is missing here.",this.len);const s=t.s;
+    if(["!","-","+","~"].some(o=>this.is(o))){this.nx();return this.fin({k:"un",op:t.v,x:this.unary()},s)}
+    if(this.is("++")||this.is("--")){this.nx();const x=this.unary();if(x.k!=="var")throw new CErr(`${t.v} needs a variable.`,s);return this.fin({k:"inc",pre:true,op:t.v,name:x.name},s)}
+    if(this.is("&")){this.nx();return this.fin({k:"addr",x:this.unary()},s)}
+    if(this.is("*"))throw new CErr("Pointers are not supported in the stepper yet.",s);
+    if(this.is("(")&&this.isType(1)){this.nx();const ws=[];while(this.isType())ws.push(this.nx().v);this.ex(")");
+      const to=ws.includes("double")||ws.includes("float")?"double":ws.includes("char")?"char":"int";return this.fin({k:"cast",to,label:ws.join(" "),x:this.unary()},s)}
+    return this.post()}
+  post(){let x=this.prim();
+    for(;;){
+      if(this.is("++")||this.is("--")){if(x.k!=="var")throw new CErr("++ and -- need a variable.",x.s);x=this.fin({k:"inc",pre:false,op:this.nx().v,name:x.name},x.s)}
+      else if(this.is("(")&&x.k==="var"){this.nx();const a=[];if(!this.is(")")){a.push(this.assign());while(this.is(",")){this.nx();a.push(this.assign())}}this.ex(")");x=this.fin({k:"call",name:x.name,a},x.s)}
+      else if(this.is("["))throw new CErr("Arrays are not supported in the stepper yet.",this.pk().s);
+      else return x}}
+  prim(){const t=this.nx(),s=t.s;
+    if(t.t==="num")return this.fin({k:"lit",v:t.v,ty:t.f?"double":"int"},s);
+    if(t.t==="chr")return this.fin({k:"lit",v:t.v,ty:"char"},s);
+    if(t.t==="str"){let v=t.v;while(this.pk()&&this.pk().t==="str")v+=this.nx().v;return this.fin({k:"str",v},s)}
+    if(t.t==="id"){if(TYPES.has(t.v))throw new CErr(`${t.v} cannot be used here.`,s);return this.fin({k:"var",name:t.v},s)}
+    if(t.v==="("){const x=this.list();this.ex(")");return this.fin(Object.assign({},x),s)}
+    throw new CErr(`Did not expect ${t.v} here.`,s)}
+}
+
+/* ---------- interpreter ---------- */
+const LIMIT=3000,BRK={},CNT={},RET={};
+const fnum=v=>Number.isInteger(v)?v.toFixed(1):String(+v.toFixed(6));
+function show(x){if(x.v===undefined)return "?";
+  if(x.base==="char")return x.v>=32&&x.v<127?`'${String.fromCharCode(x.v)}' (${x.v})`:`(${x.v})`;
+  if(x.base==="double")return fnum(x.v);if(x.base==="bool")return x.v?"true":"false";return String(x.v)}
+function showShort(x){if(x.base==="char"&&x.v>=32&&x.v<127)return `'${String.fromCharCode(x.v)}'`;return x.base==="double"?fnum(x.v):String(x.v)}
+const vis=s=>s==="\n"?"a new line":`"${s.replace(/\n/g,"\\n").replace(/\t/g,"\\t")}"`;
+class Run{
+  constructor(src,input){this.src=src;this.sc=[new Map()];this.id=0;this.out="";this.ev=[];this.inp=input.trim()?input.trim().split(/[\s,]+/):[];this.loops=[]}
+  look(n){for(let i=this.sc.length-1;i>=0;i--){const v=this.sc[i].get(n);if(v)return v}return null}
+  need(n,s){const x=this.look(n);if(!x)throw new CErr(`${n} has not been declared. Declare it first, for example: int ${n};`,s);return x}
+  snap(){const m=new Map();for(const sc of this.sc)for(const [k,v] of sc)m.set(k,v);return [...m.values()].sort((a,b)=>a.id-b.id).map(x=>({name:x.name,label:x.label,val:show(x)}))}
+  emit(s,e,kind,msg,ok){if(this.ev.length>=LIMIT)throw new CErr("Stopped after 3000 steps. This looks like an infinite loop: make sure the loop variable changes so the condition can become false.",s);
+    this.ev.push({s,e,kind,msg,ok,vars:this.snap(),out:this.out,loops:this.loops.map(l=>({...l}))})}
+  txt(n){return this.src.slice(n.s,n.e)}
+  sub(n){return this.txt(n).replace(/'(?:\\.|[^'\\])'|"(?:\\.|[^"\\])*"|\b[A-Za-z_]\w*\b/g,w=>{if(/^['"]/.test(w))return w;const x=this.look(w);return x&&x.v!==undefined?showShort(x):w})}
+  vals(){const m=new Map();for(const sc of this.sc)for(const [k,v] of sc)m.set(k,v.v===undefined?"?":show(v));return m}
+  diff(b){const a=this.vals(),c=[];for(const [k,v] of a)if(b.has(k)&&b.get(k)!==v)c.push(`${k}: ${b.get(k)} → ${v}`);return c}
+  stat(n,kind){let L=this.loops.find(l=>l.node===n);if(!L){L={node:n,label:`${kind} loop on line ${lineOf(this.src,n.s)}`,checks:0,runs:0};this.loops.push(L)}return L}
+  check(n,L,yes,no){const t=this.txt(n),sb=this.sub(n),v=this.eval(n).v!==0;L.checks++;
+    this.emit(n.s,n.e,"check",`Check <code>${esc(t)}</code>${sb!==t?` → <code>${esc(sb)}</code>`:""} → <b>${v?"true":"false"}</b>, so ${v?yes:no}.`,v);return v}
+  body(st,L){L.runs++;try{this.exec(st)}catch(x){if(x===BRK)return "b";if(x===CNT)return "c";throw x}}
+  program(body){try{for(const st of body)this.exec(st);this.emit(this.src.length,this.src.length,"end","Reached the end of main. The program is finished.")}catch(x){if(x===RET)return;if(x===BRK||x===CNT)throw new CErr("break or continue was used outside a loop.",0);throw x}}
+  declare(st,pre){const parts=[];
+    for(const it of st.items){const cur=this.sc[this.sc.length-1];if(cur.has(it.name))throw new CErr(`${it.name} is declared twice in the same block.`,st.s);
+      const x={name:it.name,base:st.base,label:st.label,v:undefined,id:this.id++};
+      if(it.init){x.v=conv(this.eval(it.init),st.base);parts.push(`create <code>${st.label} ${it.name}</code> and set it to <b>${esc(show(x))}</b>`)}
+      else parts.push(`create <code>${st.label} ${it.name}</code> with no value yet`);cur.set(it.name,x)}
+    this.emit(st.s,st.e,pre?"start":"declare",(pre||"")+cap(parts.join(", then ")+"."))}
+  run1(n,kind,lead){const b=this.vals(),o=this.out.length;this.eval(n);const ch=this.diff(b),pr=this.out.slice(o);
+    let m=lead+`<code>${esc(this.txt(n))}</code>`;
+    if(ch.length)m+=` → ${esc(ch.join(", "))}`;if(pr)m+=`${ch.length?". ":" → "}Prints ${esc(vis(pr))}`;if(!ch.length&&!pr)m+=" runs";
+    this.emit(n.s,n.e,kind,m+".")}
+  exec(st){switch(st.k){
+    case "block":this.sc.push(new Map());try{for(const x of st.body)this.exec(x)}finally{this.sc.pop()}return;
+    case "decl":return this.declare(st);
+    case "expr":return this.run1(st.x,"run","");
+    case "empty":return;
+    case "if":{const t=this.txt(st.c),sb=this.sub(st.c),v=this.eval(st.c).v!==0;
+      this.emit(st.c.s,st.c.e,"check",`Check <code>${esc(t)}</code>${sb!==t?` → <code>${esc(sb)}</code>`:""} → <b>${v?"true":"false"}</b>, so ${v?"run the if part":st.el?"run the else part":"skip the if part"}.`,v);
+      if(v)this.exec(st.th);else if(st.el)this.exec(st.el);return}
+    case "while":{const L=this.stat(st,"while");
+      while(this.check(st.c,L,"go into the loop body","the loop ends and the program moves on")){if(this.body(st.body,L)==="b")break}return}
+    case "do":{const L=this.stat(st,"do-while");
+      this.emit(st.hs,st.he,"start","<b>do</b>: run the body first. There is no check before the first run.");
+      for(;;){if(this.body(st.body,L)==="b")break;
+        if(!this.check(st.c,L,"go back to the top and run the body again","the loop ends and the program moves on"))break}return}
+    case "for":{const L=this.stat(st,"for");this.sc.push(new Map());
+      try{if(st.init){if(st.init.k==="decl")this.declare(st.init,"The for loop starts. This part runs only once: ");else this.run1(st.init,"start","The for loop starts. This part runs only once: ")}
+        for(;;){if(st.c&&!this.check(st.c,L,"go into the loop body","the loop ends and the program moves on"))break;
+          if(this.body(st.body,L)==="b")break;
+          if(st.up)this.run1(st.up,"update","End of the body, so run the update ")}}
+      finally{this.sc.pop()}return}
+    case "break":this.emit(st.s,st.e,"jump","<b>break</b>: leave the loop right now.");throw BRK;
+    case "continue":this.emit(st.s,st.e,"jump","<b>continue</b>: skip the rest of this run and go to the next check.");throw CNT;
+    case "return":{const v=st.x?this.eval(st.x):null;this.emit(st.s,st.e,"end",`<code>${esc(this.txt(st))}</code> ends the program${v?` and returns ${v.v} to the operating system`:""}.`);throw RET}
+  }}
+  eval(n){switch(n.k){
+    case "lit":return {v:n.v,t:n.ty};
+    case "str":return {v:n.v,t:"str"};
+    case "var":{const x=this.need(n.name,n.s);if(x.v===undefined)throw new CErr(`${n.name} is used before it has been given a value. In real C you would get a random garbage number here.`,n.s);return {v:x.v,t:x.base}}
+    case "asg":{const x=this.need(n.name,n.s);let r=this.eval(n.r);
+      if(n.op!=="="){if(x.v===undefined)throw new CErr(`${n.name} has no value yet, so ${n.op} cannot add to it.`,n.s);r=arith(n.op[0],{v:x.v,t:x.base},r,n.s)}
+      x.v=conv(r,x.base);return {v:x.v,t:x.base}}
+    case "inc":{const x=this.need(n.name,n.s);if(x.v===undefined)throw new CErr(`${n.name} has no value yet, so ${n.op} cannot change it.`,n.s);
+      const old=x.v;x.v=conv({v:old+(n.op==="++"?1:-1)},x.base);return {v:n.pre?x.v:old,t:x.base}}
+    case "un":{const a=this.eval(n.x);if(a.t==="str")throw new CErr("You cannot do maths on a string.",n.s);
+      if(n.op==="!")return {v:a.v?0:1,t:"int"};if(n.op==="-")return {v:-a.v,t:a.t==="double"?"double":"int"};if(n.op==="~")return {v:~a.v,t:"int"};return {v:a.v,t:a.t==="double"?"double":"int"}}
+    case "bin":{if(n.op==="&&"){if(!this.eval(n.l).v)return {v:0,t:"int"};return {v:this.eval(n.r).v?1:0,t:"int"}}
+      if(n.op==="||"){if(this.eval(n.l).v)return {v:1,t:"int"};return {v:this.eval(n.r).v?1:0,t:"int"}}
+      const a=this.eval(n.l),b=this.eval(n.r);
+      if(["==","!=","<","<=",">",">="].includes(n.op)){const r={"==":a.v===b.v,"!=":a.v!==b.v,"<":a.v<b.v,"<=":a.v<=b.v,">":a.v>b.v,">=":a.v>=b.v}[n.op];return {v:r?1:0,t:"int"}}
+      return arith(n.op,a,b,n.s)}
+    case "tern":return this.eval(n.c).v?this.eval(n.a):this.eval(n.b);
+    case "cast":{const a=this.eval(n.x);return {v:conv(a,n.to),t:n.to}}
+    case "comma":{let r;for(const x of n.a)r=this.eval(x);return r}
+    case "addr":throw new CErr("& is only supported inside scanf.",n.s);
+    case "call":return this.call(n);
+  }}
+  call(n){
+    if(n.name==="printf"){if(!n.a.length)throw new CErr("printf needs a string to print.",n.s);
+      const f=this.eval(n.a[0]);if(f.t!=="str")throw new CErr("The first thing inside printf must be a string in double quotes.",n.a[0].s);
+      let ai=1;const s=f.v.replace(/%([-+ 0#]*)(\d+)?(?:\.(\d+))?(?:hh|h|ll|l|L)?([diucfFeEgGsxX%])/g,(m,fl,w,pr,cv)=>{
+        if(cv==="%")return "%";const an=n.a[ai++];if(!an)throw new CErr(`printf has a ${m} but no value to fill it.`,n.s);
+        const a=this.eval(an),nm=this.txt(an);let r;
+        if(cv==="s"){if(a.t!=="str")throw new CErr(`%s prints a string, but ${nm} is not a string.`,an.s);r=a.v}
+        else{if(a.t==="str")throw new CErr(`${m} expects a number, but got a string.`,an.s);
+          if("diuxXc".includes(cv)&&a.t==="double")throw new CErr(`${m} expects a whole number, but ${nm} is a decimal (double) value. In real C this prints a wrong number. Use %f instead.`,an.s);
+          if("fFeEg".includes(cv)&&a.t!=="double")throw new CErr(`${m} expects a float or double, but ${nm} is a whole number. In real C this prints a wrong value. Use %d instead.`,an.s);
+          const v=a.v;
+          r=cv==="c"?String.fromCharCode(v):"diu".includes(cv)?String(Math.trunc(v)):cv==="x"?(v>>>0).toString(16):cv==="X"?(v>>>0).toString(16).toUpperCase():
+            cv==="e"||cv==="E"?v.toExponential(pr===undefined?6:+pr).replace(/e([+-])(\d)$/,"e$10$2"):cv==="g"?String(Number(v.toPrecision(pr?+pr:6))):v.toFixed(pr===undefined?6:+pr);
+          if(cv==="E")r=r.toUpperCase();if(fl.includes("+")&&v>=0&&cv!=="c")r="+"+r}
+        if(w&&r.length<+w){const pad=+w-r.length;r=fl.includes("-")?r+" ".repeat(pad):fl.includes("0")&&cv!=="s"?(/^[+-]/.test(r)?r[0]+"0".repeat(pad)+r.slice(1):"0".repeat(pad)+r):" ".repeat(pad)+r}
+        return r});
+      this.out+=s;return {v:s.length,t:"int"}}
+    if(n.name==="scanf"){const f=this.eval(n.a[0]);const specs=[...f.v.matchAll(/%\d*(lf|hhd|ld|lld|[dicfsu])/g)].map(m=>m[1]);let ai=1;const got=[];
+      for(const sp of specs){const an=n.a[ai++];if(!an)throw new CErr("scanf has more % placeholders than variables.",n.s);
+        if(an.k!=="addr"){throw new CErr(`scanf needs & before ${this.txt(an)}. Without &, scanf does not know where to store the value.`,an.s)}
+        if(an.x.k!=="var")throw new CErr("scanf can only read into a variable.",an.s);
+        const x=this.need(an.x.name,an.x.s);
+        if(["d","i","u","ld","lld","hhd"].includes(sp)&&x.base==="double")throw new CErr(`${x.name} is a ${x.label}, so scanf needs ${x.label==="double"?"%lf":"%f"}, not %${sp}.`,an.s);
+        if(sp==="f"&&x.label==="double")throw new CErr(`${x.name} is a double, so scanf needs %lf, not %f.`,an.s);
+        if(sp==="lf"&&x.label!=="double")throw new CErr(`%lf is for double, but ${x.name} is a ${x.label}.`,an.s);
+        if(sp==="f"&&x.base!=="double")throw new CErr(`%f is for float, but ${x.name} is a ${x.label}. Use %d.`,an.s);
+        if(sp==="s")throw new CErr("Reading strings with %s needs arrays, which the stepper does not support yet.",an.s);
+        const tok=this.inp.shift();if(tok===undefined)throw new CErr("scanf is waiting for input. Type the values in the Program input box (for example: 5 10) and press Run.",n.s);
+        let v;if(sp==="c")v=tok.charCodeAt(0);else if(sp==="f"||sp==="lf")v=parseFloat(tok);else v=parseInt(tok,10);
+        if(Number.isNaN(v))throw new CErr(`scanf expected a number but the input was "${tok}".`,n.s);
+        x.v=conv({v},x.base);got.push(tok)}
+      this.out+=got.join(" ")+"\n";return {v:got.length,t:"int"}}
+    if(n.name==="putchar"){const a=this.eval(n.a[0]);this.out+=String.fromCharCode(a.v);return a}
+    if(n.name==="puts"){const a=this.eval(n.a[0]);this.out+=a.v+"\n";return {v:1,t:"int"}}
+    throw new CErr(`${n.name}() is not supported in the stepper. Only printf, scanf, putchar and puts work.`,n.s)}
+}
+function arith(op,a,b,s){if(a.t==="str"||b.t==="str")throw new CErr("You cannot do maths on a string.",s);
+  const d=a.t==="double"||b.t==="double";let v;
+  if(op==="+")v=a.v+b.v;else if(op==="-")v=a.v-b.v;else if(op==="*")v=a.v*b.v;
+  else if(op==="/"){if(b.v===0)throw new CErr("Division by zero. In real C this crashes or gives nonsense.",s);v=d?a.v/b.v:Math.trunc(a.v/b.v)}
+  else if(op==="%"){if(d)throw new CErr("% only works with whole numbers (int or char), not float or double.",s);if(b.v===0)throw new CErr("Remainder by zero is not allowed.",s);v=a.v%b.v}
+  return {v:d?v:Math.trunc(v),t:d?"double":"int"}}
+function conv(a,base){if(a.t==="str")throw new CErr("A string cannot be stored in a number variable.",0);return base==="double"?a.v:base==="bool"?(a.v?1:0):Math.trunc(a.v)}
+function lineOf(src,off){let l=1;for(let i=0;i<off&&i<src.length;i++)if(src[i]==="\n")l++;return l}
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function trace(src,input){
+  let body,r=new Run(src,input);
+  try{body=new Parser(lex(src),src.length).program()}catch(x){if(x instanceof CErr)return {ev:[{s:x.s,e:x.s+1,kind:"error",msg:"This code has a problem before it can run: "+esc(x.msg),vars:[],out:"",loops:[]}],bad:true};throw x}
+  try{r.program(body)}catch(x){if(!(x instanceof CErr))throw x;const last=r.ev[r.ev.length-1];
+    r.ev.push({s:x.s,e:x.s+1,kind:"error",msg:esc(x.msg),vars:r.snap(),out:r.out,loops:r.loops.map(l=>({...l}))})}
+  return {ev:r.ev};
+}
+window.__trace=trace;
+
+/*UI*/
+const $=id=>document.getElementById(id);
+let key="while",ev=[],idx=0,timer=null,src="",custom=null;
+try{custom=localStorage.getItem("loopstepper.custom")}catch(e){}
+const KW=/(\/\/.*$)|("(?:\\.|[^"\\])*")|('(?:\\.|[^'\\])')|(\b(?:int|char|float|double|long|short|unsigned|bool|const|void|for|while|do|if|else|return|break|continue|switch|case)\b)|(\b\d+(?:\.\d+)?\b)|(#.*$)/g;
+function color(s){let o="",last=0;KW.lastIndex=0;let m;
+  while(m=KW.exec(s)){o+=esc(s.slice(last,m.index));const c=m[1]?"cm":m[2]||m[3]?"st":m[4]?"kw":m[5]?"nu":"pp";o+=`<span class="${c}">${esc(m[0])}</span>`;last=KW.lastIndex}
+  return o+esc(s.slice(last))}
+function drawCode(e){const lines=src.split("\n");let off=0,h="";
+  const s=e?e.s:-1,en=e?e.e:-1,cl=e?lineOf(src,Math.min(s,src.length)):-1;
+  lines.forEach((ln,i)=>{const a=off,b=off+ln.length;let body;
+    if(e&&s<b+1&&en>a&&s>=0&&e.kind!=="end"){const x=Math.max(s,a)-a,y=Math.min(en,b)-a;body=color(ln.slice(0,x))+"<mark>"+esc(ln.slice(x,y))+"</mark>"+color(ln.slice(y))}
+    else body=color(ln);
+    h+=`<div class="ln${i+1===cl&&e.kind!=="end"?" on":""}"><i>${i+1}</i><span>${body||" "}</span></div>`;off=b+1});
+  $("code").innerHTML=h;const on=$("code").querySelector(".on");
+  if(on&&innerWidth>=900){const r=on.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)on.scrollIntoView({block:"nearest"})}}
+function render(){const e=ev[idx],p=ev[idx-1];
+  drawCode(e);$("stepno").textContent=`Step ${idx+1} of ${ev.length}`;
+  const tg=$("tag");tg.className="tag"+(e.kind==="check"?(e.ok?" t":" f"):e.kind==="error"?" err":"");
+  tg.textContent=e.kind==="check"?(e.ok?"check: true":"check: false"):{declare:"create variable",run:"run line",start:"start",update:"update",jump:"jump",end:"finished",error:"problem"}[e.kind]||e.kind;
+  $("msg").innerHTML=`<span style="color:var(--soft);font-size:15px;font-weight:400">Line ${lineOf(src,Math.min(e.s,src.length))}</span><br>`+e.msg;
+  const pv=new Map((p?p.vars:[]).map(v=>[v.name,v.val]));
+  $("vars").innerHTML=e.vars.length?`<table class="vars">${e.vars.map(v=>`<tr class="${pv.has(v.name)&&pv.get(v.name)!==v.val?"ch":""}"><td class="nm">${esc(v.name)}</td><td class="ty">${esc(v.label)}</td><td class="vl">${esc(v.val)}</td></tr>`).join("")}</table>`:`<p class="empty">No variables exist yet at this step.</p>`;
+  const po=p?p.out:"",o=e.out;$("out").innerHTML=(o.startsWith(po)&&o.length>po.length?esc(po)+`<span class="new">${esc(o.slice(po.length))}</span>`:esc(o))+`<span class="cur"></span>`;
+  $("loops").innerHTML=e.loops.length?e.loops.map(l=>`<div class="lp"><b>${esc(l.label)}</b><span>checked ${l.checks}x, body ran ${l.runs}x</span></div>`).join(""):`<p class="empty">No loop has started yet.</p>`;
+  const lg=$("log");lg.innerHTML=ev.slice(0,idx+1).map((x,i)=>`<li data-i="${i}" class="${i===idx?"on":""}"><span class="n">${i+1}</span><span class="l">L${lineOf(src,Math.min(x.s,src.length))}</span><span>${x.msg.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'")}</span></li>`).join("");
+  lg.scrollTop=lg.scrollHeight;
+  $("scrub").max=ev.length-1;$("scrub").value=idx;$("prev").disabled=idx===0;$("next").disabled=idx===ev.length-1;
+  if(idx===ev.length-1)stop()}
+function run(){stop();src=$("src").value.replace(/\t/g,"    ");$("src").value=src;
+  if(key==="custom"){custom=src;try{localStorage.setItem("loopstepper.custom",src)}catch(e){}}
+  ev=trace(src,$("inp").value).ev;idx=0;$("codecard").classList.remove("editing");$("edit").textContent="Edit code";render()}
+function load(k){key=k;document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));
+  $("note").innerHTML=P[k].note;$("src").value=k==="custom"&&custom?custom:P[k].code;run();
+  if(k==="custom"&&!custom){$("codecard").classList.add("editing");$("edit").textContent="Stop editing"}}
+function go(i){idx=Math.max(0,Math.min(ev.length-1,i));render()}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="Play"}
+$("tabs").addEventListener("click",e=>{const b=e.target.closest(".tab");if(b)load(b.dataset.k)});
+$("next").onclick=()=>go(idx+1);$("prev").onclick=()=>go(idx-1);$("first").onclick=()=>{stop();go(0)};
+$("play").onclick=()=>{if(timer)return stop();if(idx===ev.length-1)go(0);$("play").textContent="Pause";timer=setInterval(()=>go(idx+1),+$("speed").value)};
+$("speed").onchange=()=>{if(timer){stop();$("play").click()}};
+$("scrub").oninput=e=>{stop();go(+e.target.value)};
+$("run").onclick=run;
+$("edit").onclick=()=>{const c=$("codecard"),on=c.classList.toggle("editing");$("edit").textContent=on?"Stop editing":"Edit code";if(on){stop();$("src").focus()}else run()};
+$("log").addEventListener("click",e=>{const li=e.target.closest("li");if(li){stop();go(+li.dataset.i)}});
+$("src").addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();const t=e.target,a=t.selectionStart;t.setRangeText("    ",a,t.selectionEnd,"end")}if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))run()});
+$("inp").addEventListener("keydown",e=>{if(e.key==="Enter")run()});
+document.addEventListener("keydown",e=>{if(/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))return;
+  if(e.key==="ArrowRight"){e.preventDefault();go(idx+1)}else if(e.key==="ArrowLeft"){e.preventDefault();go(idx-1)}else if(e.key===" "){e.preventDefault();$("play").click()}});
+load("while");
+}
+</script>
+</body>
+</html>
